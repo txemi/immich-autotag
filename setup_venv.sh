@@ -11,6 +11,11 @@
 
 set -e
 
+# openapi-python-client is pinned: measured on 2026-11-19 against the Immich 3.3.5 spec (/api/spec.json),
+# 0.30.0 generates the client on httpx2 and the dry run breaks in dry_run_transport (typeguard: httpx2.Request
+# is not httpx.Request); 0.27.1, 0.26.2 and 0.25.3 generate code that does not compile; 0.28.3 and 0.29.0 work.
+OPENAPI_PYTHON_CLIENT_VERSION="0.29.0"
+
 # --- MAIN FUNCTIONS ---
 
 
@@ -233,6 +238,21 @@ get_openapi_url() {
 		exit 1
 	fi
 
+	# Prefer the spec served by the Immich server itself (/api/spec.json): it is exactly the API the
+	# client will talk to. Fall back to the GitHub copy of that version only when there is no server
+	# config (e.g. --immich-version in CI without a server).
+	OPENAPI_PATH=""
+	if [ -n "$immich_host" ] && [ -n "$immich_port" ] && [ -n "$immich_api_key" ]; then
+		local spec_url="http://$immich_host:$immich_port/api/spec.json"
+		local spec_file="$REPO_ROOT/.immich-openapi-spec.json"
+		if curl -sS --fail --connect-timeout 5 -m 30 --retry 2 --retry-delay 1 -H "x-api-key: $immich_api_key" -o "$spec_file" "$spec_url"; then
+			echo "Using OpenAPI spec served by the server: $spec_url (saved to $spec_file)"
+			OPENAPI_PATH="$spec_file"
+			return
+		fi
+		echo "WARNING: could not download $spec_url; falling back to the GitHub copy for version $immich_version" >&2
+	fi
+
 	local openapi_url="https://raw.githubusercontent.com/immich-app/immich/$immich_version/open-api/immich-openapi-specs.json"
 	echo "Using OpenAPI spec from: $openapi_url"
 	# Export for use in main
@@ -410,19 +430,28 @@ install_dependencies() {
 }
 
 generate_and_install_client() {
-	# Install the generator if not present
-	if ! pip show openapi-python-client >/dev/null 2>&1; then
-		pip install openapi-python-client
-		echo "openapi-python-client installed."
+	# Install the generator at the pinned version (see OPENAPI_PYTHON_CLIENT_VERSION at the top).
+	local installed_generator
+	installed_generator=$(pip show openapi-python-client 2>/dev/null | awk '/^Version:/ {print $2}')
+	if [ "$installed_generator" != "$OPENAPI_PYTHON_CLIENT_VERSION" ]; then
+		pip install "openapi-python-client==$OPENAPI_PYTHON_CLIENT_VERSION"
+		echo "openapi-python-client $OPENAPI_PYTHON_CLIENT_VERSION installed (was: ${installed_generator:-none})."
+	fi
+
+	local spec_source
+	if [ -n "${OPENAPI_PATH:-}" ]; then
+		spec_source=(--path "$OPENAPI_PATH")
+	else
+		spec_source=(--url "$OPENAPI_URL")
 	fi
 
 	if [ -d "$CLIENT_DIR" ]; then
 		echo "The folder $CLIENT_DIR already exists. Regenerating..."
 		rm -rf "$CLIENT_DIR" || true
-		openapi-python-client generate --url "$OPENAPI_URL" --output-path "$CLIENT_DIR" --overwrite
+		openapi-python-client generate "${spec_source[@]}" --output-path "$CLIENT_DIR" --overwrite
 		echo "immich-client regenerated."
 	else
-		openapi-python-client generate --url "$OPENAPI_URL" --output-path "$CLIENT_DIR"
+		openapi-python-client generate "${spec_source[@]}" --output-path "$CLIENT_DIR"
 		echo "immich-client generated."
 	fi
 
