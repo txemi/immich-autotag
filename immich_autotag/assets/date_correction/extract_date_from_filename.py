@@ -21,14 +21,15 @@ Date patterns in filenames and their origin:
 - Epoch in milliseconds: 1377156428704.jpg
   Origin: some messaging and social apps name saved images with the Unix time in
   milliseconds. The instant is absolute (UTC), so it is returned timezone-aware.
-  Only values between 2000 and 2030 are accepted, so other 13-digit numbers are not
-  taken for dates.
+  Only a name that is just the number is read, and only values between 2000 and
+  2030, so other 13-digit numbers are not taken for dates.
   Enum: FILENAME
 
 - Other apps/cameras: May vary, but usually follow similar patterns.
 
 """
 
+import os
 import re
 from datetime import UTC, datetime
 from typing import Optional
@@ -72,8 +73,9 @@ def extract_date_from_filename(filename: str) -> Optional[datetime]:
             )
         except Exception:
             return None
-    # Epoch in milliseconds: 1377156428704.jpg
-    m = re.search(r"(?<!\d)(\d{13})(?!\d)", filename)
+    # Epoch in milliseconds: 1377156428704.jpg. Only when the whole name is the
+    # number, so ids with 13 digits inside a longer name are not taken for dates.
+    m = re.fullmatch(r"(\d{13})(?:\.\w+)?", os.path.basename(filename))
     if m:
         dt = datetime.fromtimestamp(int(m.group(1)) / 1000, tz=UTC)
         if _EPOCH_MIN <= dt < _EPOCH_MAX:

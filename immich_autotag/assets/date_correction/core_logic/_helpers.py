@@ -140,7 +140,7 @@ def check_filename_candidate_and_fix(
             "[DATE CORRECTION][COMPLETE DIAGNOSIS]",
             "date",
         )
-    # Case 2: same date, Immich at midnight, candidate has real time and is older.
+    # Case 2: the candidate has a real time and is older (whatever the Immich time).
     # Below TIME_PRECISION_TOLERANCE it is not a correction but noise: a filename has
     # no milliseconds and a camera names the file a second or a few before the
     # recorded instant, so a date that is already right would be moved by 1-6 s.

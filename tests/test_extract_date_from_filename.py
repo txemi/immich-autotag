@@ -24,8 +24,9 @@ def test_naive_patterns(name, expected):
     assert got.tzinfo is None
 
 
-def test_epoch_milliseconds_is_utc_aware():
-    got = extract_date_from_filename("1377156428704.jpg")
+@pytest.mark.parametrize("name", ["1377156428704.jpg", "dir/1377156428704.jpg"])
+def test_epoch_milliseconds_is_utc_aware(name):
+    got = extract_date_from_filename(name)
     assert got == datetime(2013, 8, 22, 7, 27, 8, 704000, tzinfo=UTC)
 
 
@@ -35,6 +36,7 @@ def test_epoch_milliseconds_is_utc_aware():
         "0123456789012.jpg",  # 1973: before 2000
         "9999999999999.jpg",  # 2286: after 2030
         "12345678901234.jpg",  # 14 digits: not an epoch in milliseconds
+        "ID_1377156428704.jpg",  # 13 digits inside a longer name: an id, not a date
         "photo.jpg",
     ],
 )
