@@ -124,6 +124,36 @@ def test_own_date_newer_than_immich_exits_without_writing(quiet, monkeypatch):
     main.update_date.assert_not_called()
 
 
+@pytest.mark.parametrize("seconds", [1, 6, 59])
+def test_own_time_a_few_seconds_older_is_noise(quiet, monkeypatch, seconds):
+    """A camera filename has no milliseconds and is a second or a few before the
+    recorded instant: the date is already right and must not be moved."""
+    set_timezone(monkeypatch, None)
+    main = wrapper("main")
+    immich_date = datetime(2026, 11, 27, 12, 51, 1, tzinfo=UTC)
+    sl = sources(
+        main,
+        candidate_set(
+            main,
+            (DateSourceKind.FILENAME, immich_date - timedelta(seconds=seconds)),
+        ),
+    )
+    result = _helpers.check_filename_candidate_and_fix(main, sl, immich_date)
+    assert result == DateCorrectionStepResult.EXIT
+    main.update_date.assert_not_called()
+
+
+def test_own_time_a_minute_or_more_older_is_fixed(quiet, monkeypatch):
+    set_timezone(monkeypatch, None)
+    main = wrapper("main")
+    immich_date = datetime(2026, 11, 27, 12, 51, 1, tzinfo=UTC)
+    own = immich_date - timedelta(minutes=1)
+    sl = sources(main, candidate_set(main, (DateSourceKind.FILENAME, own)))
+    result = _helpers.check_filename_candidate_and_fix(main, sl, immich_date)
+    assert result == DateCorrectionStepResult.FIXED
+    main.update_date.assert_called_once_with(new_date=own)
+
+
 def test_without_own_date_takes_oldest_of_group(quiet, monkeypatch):
     set_timezone(monkeypatch, None)
     main, dup = wrapper("main"), wrapper("dup")

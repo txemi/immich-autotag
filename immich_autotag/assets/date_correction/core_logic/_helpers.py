@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from typeguard import typechecked
@@ -15,6 +15,9 @@ from immich_autotag.utils.date_compare import is_datetime_more_than_days_after
 from ..asset_date_candidate import AssetDateCandidate
 from ..asset_date_sources_list import AssetDateSourcesList
 from .step_result import DateCorrectionStepResult
+
+# Smallest difference that counts as a real time correction (case 2).
+TIME_PRECISION_TOLERANCE = timedelta(minutes=1)
 
 
 @typechecked
@@ -137,8 +140,14 @@ def check_filename_candidate_and_fix(
             "[DATE CORRECTION][COMPLETE DIAGNOSIS]",
             "date",
         )
-    # Case 2: same date, Immich at midnight, candidate has real time and is older
-    if candidate_has_time and candidate_date < immich_date:
+    # Case 2: same date, Immich at midnight, candidate has real time and is older.
+    # Below TIME_PRECISION_TOLERANCE it is not a correction but noise: a filename has
+    # no milliseconds and a camera names the file a second or a few before the
+    # recorded instant, so a date that is already right would be moved by 1-6 s.
+    if (
+        candidate_has_time
+        and immich_date - candidate_date >= TIME_PRECISION_TOLERANCE
+    ):
         return _apply_candidate(
             asset_wrapper,
             date_sources_list,
