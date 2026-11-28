@@ -75,12 +75,25 @@ def extract_date_from_filename(filename: str) -> Optional[datetime]:
             return None
     # Epoch in milliseconds: 1377156428704.jpg. Only when the whole name is the
     # number, so ids with 13 digits inside a longer name are not taken for dates.
-    m = re.fullmatch(r"(\d{13})(?:\.\w+)?", os.path.basename(filename))
+    m = _EPOCH_NAME.fullmatch(os.path.basename(filename))
     if m:
         dt = datetime.fromtimestamp(int(m.group(1)) / 1000, tz=UTC)
         if _EPOCH_MIN <= dt < _EPOCH_MAX:
             return dt
     return None
+
+
+@typechecked
+def is_epoch_filename(filename: str) -> bool:
+    """True if the whole file name is an epoch in milliseconds (1377156428704.jpg).
+
+    Such a name is the instant an app saved the file, not the instant it was taken:
+    a batch saved together gets names a few milliseconds apart.
+    """
+    return _EPOCH_NAME.fullmatch(os.path.basename(filename)) is not None
+
+
+_EPOCH_NAME = re.compile(r"(\d{13})(?:\.\w+)?")
 
 
 _EPOCH_MIN = datetime(2000, 1, 1, tzinfo=UTC)

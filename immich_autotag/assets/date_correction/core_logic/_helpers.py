@@ -5,6 +5,9 @@ from typeguard import typechecked
 
 from immich_autotag.assets.asset_response_wrapper import AssetResponseWrapper
 from immich_autotag.assets.date_correction.date_source_kind import DateSourceKind
+from immich_autotag.assets.date_correction.extract_date_from_filename import (
+    is_epoch_filename,
+)
 from immich_autotag.assets.date_correction.extraction_timezone import (
     get_extraction_timezone,
 )
@@ -98,6 +101,15 @@ GROUP_DATE_KINDS = [
 ]
 
 
+def _is_epoch_name(candidate: AssetDateCandidate) -> bool:
+    file_path = candidate.get_file_path()
+    return (
+        candidate.get_source_kind() == DateSourceKind.FILENAME
+        and file_path is not None
+        and is_epoch_filename(str(file_path))
+    )
+
+
 @typechecked
 def check_filename_candidate_and_fix(
     asset_wrapper: AssetResponseWrapper,
@@ -144,7 +156,13 @@ def check_filename_candidate_and_fix(
     # Below TIME_PRECISION_TOLERANCE it is not a correction but noise: a filename has
     # no milliseconds and a camera names the file a second or a few before the
     # recorded instant, so a date that is already right would be moved by 1-6 s.
-    if candidate_has_time and immich_date - candidate_date >= TIME_PRECISION_TOLERANCE:
+    # An epoch filename is when an app saved the file, not when it was taken: it can
+    # fix a wrong day (case 1) but not the time of a date that is already that day.
+    if (
+        candidate_has_time
+        and not _is_epoch_name(best_candidate)
+        and immich_date - candidate_date >= TIME_PRECISION_TOLERANCE
+    ):
         return _apply_candidate(
             asset_wrapper,
             date_sources_list,

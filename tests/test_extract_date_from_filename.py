@@ -6,6 +6,7 @@ import pytest
 
 from immich_autotag.assets.date_correction.extract_date_from_filename import (
     extract_date_from_filename,
+    is_epoch_filename,
 )
 
 
@@ -42,3 +43,16 @@ def test_epoch_milliseconds_is_utc_aware(name):
 )
 def test_no_date(name):
     assert extract_date_from_filename(name) is None
+
+
+@pytest.mark.parametrize(
+    "name, expected",
+    [
+        ("1741094276292.jpg", True),
+        ("dir/1741094276292.jpg", True),
+        ("ID_1741094276292.jpg", False),
+        ("2012-08-08 05.51.03.jpg", False),
+    ],
+)
+def test_is_epoch_filename(name, expected):
+    assert is_epoch_filename(name) is expected

@@ -6,6 +6,7 @@ taken hours apart form a duplicate group, and each keeps its own time (txemi, Q1
 """
 
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from zoneinfo import ZoneInfo
@@ -152,6 +153,37 @@ def test_own_time_a_minute_or_more_older_is_fixed(quiet, monkeypatch):
     result = _helpers.check_filename_candidate_and_fix(main, sl, immich_date)
     assert result == DateCorrectionStepResult.FIXED
     main.update_date.assert_called_once_with(new_date=own)
+
+
+def epoch_name_set(w: MagicMock, date: datetime) -> AssetDateCandidates:
+    cs = AssetDateCandidates(w)
+    millis = int(date.timestamp() * 1000)
+    cs.add(AssetDateCandidate(w, DateSourceKind.FILENAME, date, Path(f"{millis}.jpg")))
+    return cs
+
+
+def test_epoch_name_does_not_move_the_time_of_a_right_day(quiet, monkeypatch):
+    """An epoch name is when an app saved the file: a batch saved together gets names
+    milliseconds apart, while each photo keeps its own taken time in Immich."""
+    set_timezone(monkeypatch, None)
+    main = wrapper("main")
+    saved = datetime(2025, 3, 4, 13, 17, 56, 292000, tzinfo=UTC)
+    for immich_date in (saved + timedelta(minutes=16), saved + timedelta(hours=23)):
+        sl = sources(main, epoch_name_set(main, saved))
+        result = _helpers.check_filename_candidate_and_fix(main, sl, immich_date)
+        assert result == DateCorrectionStepResult.EXIT
+    main.update_date.assert_not_called()
+
+
+def test_epoch_name_fixes_a_wrong_day(quiet, monkeypatch):
+    set_timezone(monkeypatch, None)
+    main = wrapper("main")
+    saved = datetime(2013, 8, 22, 7, 27, 8, 704000, tzinfo=UTC)
+    imported = datetime(2026, 11, 17, 10, 7, 20, tzinfo=UTC)
+    sl = sources(main, epoch_name_set(main, saved))
+    result = _helpers.check_filename_candidate_and_fix(main, sl, imported)
+    assert result == DateCorrectionStepResult.FIXED
+    main.update_date.assert_called_once_with(new_date=saved)
 
 
 def test_without_own_date_takes_oldest_of_group(quiet, monkeypatch):

@@ -81,6 +81,9 @@ class AssetDateCandidate:
     def get_source_kind(self) -> DateSourceKind:
         return self._source_kind
 
+    def get_file_path(self) -> Optional[Path]:
+        return self._file_path
+
     @typechecked
     def __lt__(self, other: object) -> bool:
         if not isinstance(other, AssetDateCandidate):
