@@ -169,7 +169,9 @@ class ConfigManager:
 
         run_execution = RunOutputManager.current().get_run_output_dir()
         path = run_execution.get_user_config_dump_path()
-        serializable_config = self._config.model_dump(mode="json")
+        from .redact import redact_secrets
+
+        serializable_config = redact_secrets(self._config.model_dump(mode="json"))
         with open(str(path), "w", encoding="utf-8") as f:
             yaml.safe_dump(serializable_config, f, allow_unicode=True, sort_keys=False)
 
@@ -184,7 +186,9 @@ class ConfigManager:
             raise RuntimeError("No configuration loaded to print.")
         import pprint
 
-        config_str = pprint.pformat(self._config.model_dump())
+        from .redact import redact_secrets
+
+        config_str = pprint.pformat(redact_secrets(self._config.model_dump()))
         log(f"Loaded config:\n{config_str}", level=LogLevel.FOCUS)
 
     @staticmethod
