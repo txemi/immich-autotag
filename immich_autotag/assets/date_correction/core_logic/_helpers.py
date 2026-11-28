@@ -144,10 +144,7 @@ def check_filename_candidate_and_fix(
     # Below TIME_PRECISION_TOLERANCE it is not a correction but noise: a filename has
     # no milliseconds and a camera names the file a second or a few before the
     # recorded instant, so a date that is already right would be moved by 1-6 s.
-    if (
-        candidate_has_time
-        and immich_date - candidate_date >= TIME_PRECISION_TOLERANCE
-    ):
+    if candidate_has_time and immich_date - candidate_date >= TIME_PRECISION_TOLERANCE:
         return _apply_candidate(
             asset_wrapper,
             date_sources_list,
