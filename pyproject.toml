@@ -44,6 +44,7 @@ include = ["immich_autotag*", "immich_client*"]
 
 [project.scripts]
 immich-autotag = "immich_autotag.main_entrypoint:run_main"
+immich-autotag-upload = "immich_autotag.upload_paths.cli:main"
 
 # ---- Formatting tools configuration ----
 # These sections ensure consistent formatting across all environments and contributors.

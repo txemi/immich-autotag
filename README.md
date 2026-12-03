@@ -287,3 +287,27 @@ For questions, issues, or feature requests, please use the [GitHub Issues](https
 This project is licensed under the GNU GPL v3. See the [LICENSE](./LICENSE) file for details.
 
 
+
+## Uploading a list of local files (`immich-autotag-upload`)
+
+Uploads the files named in a text file (one absolute path per line; blank lines and
+`#` comments are ignored) to Immich, skipping those Immich already has (checked by
+SHA1 with the bulk-upload-check endpoint). It does not run the autotag pipeline and
+never deletes, moves, tags or adds to albums.
+
+```bash
+python -m immich_autotag.upload_paths --list paths.txt            # dry run (default): nothing is uploaded
+python -m immich_autotag.upload_paths --list paths.txt --execute  # really upload
+# same as the `immich-autotag-upload` console script; --report FILE sets the report path
+```
+
+It uses the same config file and API key as the main command. Dry by default: it prints
+a per-file plan (`would-upload`, `skip-duplicate`, `missing`, `error`) and the totals
+(total, uploaded, skipped_duplicate, missing, errors). A JSON report with one entry per
+path (path, sha1, action, asset_id, error) is written to `--report`
+(default `./upload_paths_report.json`). Each file gets one attempt; a duplicate reported
+by the server on upload counts as skipped. A server rejection for another reason
+(e.g. unsupported format) is `rejected` and is never uploaded; a file whose SHA1 repeats
+an earlier line is `skip-duplicate-in-list`. Exit code: 0, or 1 if any file is an error,
+missing or rejected; 2 if the list cannot be read or `--execute` is given while the
+repo dry-run mode is active.
