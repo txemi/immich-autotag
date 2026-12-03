@@ -60,7 +60,8 @@ def proxy_check_bulk_upload(
         duplicate = rejected and r.reason == AssetRejectReason.DUPLICATE
         other = None
         if rejected and not duplicate:
-            other = "unknown" if r.reason is UNSET else str(r.reason.value)
+            reason = r.reason
+            other = reason.value if isinstance(reason, AssetRejectReason) else "unknown"
         results.append(
             BulkCheckResult(
                 item_id=r.id,
