@@ -62,6 +62,12 @@ class AssetMapManager:
 
         from immich_client.errors import UnexpectedStatus
 
+        from immich_autotag.albums.album.album_cache_entry import (
+            get_album_load_stats,
+            reset_album_load_stats,
+        )
+
+        reset_album_load_stats()
         skipped_stale_albums = 0
         for idx, album_wrapper in enumerate(albums, 1):
             # Crazy debug: if the album has the special UUID, raise exception
@@ -127,6 +133,17 @@ class AssetMapManager:
                     continue
                 raise
 
+        stats = get_album_load_stats()
+        if stats:
+            log(
+                "[ALBUM-MAP-BUILD] Album membership: "
+                f"{stats.get('cache_hit', 0)} from cache, "
+                f"{sum(v for k, v in stats.items() if k != 'cache_hit')} "
+                f"reloaded from API ({stats.get('key_changed', 0)} changed key, "
+                f"{stats.get('no_cache', 0)} no cache, "
+                f"{stats.get('too_old', 0)} too old).",
+                level=LogLevel.PROGRESS,
+            )
         log(
             "[PROGRESS] [ALBUM-MAP-BUILD] Finished asset-to-albums map construction.",
             level=LogLevel.PROGRESS,

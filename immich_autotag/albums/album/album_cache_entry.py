@@ -47,6 +47,54 @@ class RedundantAlbumCacheAccessError(Exception):
 # Key, inside a cached album dict, of its asset UUIDs (not part of the DTO).
 _ASSET_IDS_CACHE_KEY = "autotagAssetIds"
 
+# Freshness key of a cached album (from the bulk GET /albums DTO) and the time
+# the cache entry was first written. Not part of the DTO either.
+_BULK_KEY_CACHE_KEY = "autotagBulkKey"
+_CACHED_AT_CACHE_KEY = "autotagCachedAt"
+
+# Why an album was (re)loaded from the API instead of the cache.
+REASON_CACHE_HIT = "cache_hit"
+REASON_NO_CACHE = "no_cache"
+REASON_KEY_CHANGED = "key_changed"
+REASON_TOO_OLD = "too_old"
+REASON_DISABLED = "incremental_off"
+
+_load_stats: dict[str, int] = {}
+
+
+def reset_album_load_stats() -> None:
+    _load_stats.clear()
+
+
+def get_album_load_stats() -> dict[str, int]:
+    return dict(_load_stats)
+
+
+def _count(reason: str) -> None:
+    _load_stats[reason] = _load_stats.get(reason, 0) + 1
+
+
+def _bulk_key(dto: "AlbumResponseDto") -> dict[str, object]:
+    return {"updatedAt": dto.updated_at.isoformat(), "assetCount": dto.asset_count}
+
+
+def _incremental_decision(
+    cache_data: object, bulk_key: dict[str, object], max_age_seconds: float, now: float
+) -> str:
+    """Pure decision: REASON_CACHE_HIT if the cached entry can be reused."""
+    if not isinstance(cache_data, dict) or _ASSET_IDS_CACHE_KEY not in cache_data:
+        return REASON_NO_CACHE
+    stored_key = cache_data.get(_BULK_KEY_CACHE_KEY)
+    cached_at = cache_data.get(_CACHED_AT_CACHE_KEY)
+    if not isinstance(stored_key, dict) or not isinstance(cached_at, (int, float)):
+        return REASON_NO_CACHE
+    if now - cached_at > max_age_seconds:
+        return REASON_TOO_OLD
+    if stored_key != bulk_key:
+        return REASON_KEY_CHANGED
+    return REASON_CACHE_HIT
+
+
 # Global album cache (private, type-safe)
 _album_cache_global: dict[AlbumUUID, AlbumCacheEntry] = {}
 
@@ -69,16 +117,40 @@ class AlbumCacheEntry:
     def _from_cache_or_api(
         cls,
         album_id: AlbumUUID,
+        bulk_dto: "AlbumResponseDto | None" = None,
     ) -> AlbumDtoState:
         """
         Attempts to load the album from cache. If it is stale or does not exist, fetches from API.
         Returns an AlbumDtoState directly.
+
+        Incremental mode (USE_INCREMENTAL_ALBUM_ASSETS, needs `bulk_dto`, the
+        album as returned by the bulk GET /albums): the cached entry of a
+        previous run is reused when its (updatedAt, assetCount) equal those of
+        `bulk_dto` and it is younger than INCREMENTAL_ALBUM_CACHE_MAX_AGE_DAYS.
         """
+        import time
+
+        from immich_autotag.config import internal_config
+
         album_id_str = str(album_id)
         from immich_autotag.utils.api_disk_cache import ApiCacheKey, ApiCacheManager
 
         cache_mgr = ApiCacheManager.create(cache_type=ApiCacheKey.ALBUMS)
-        cache_data = cache_mgr.load(album_id_str)
+        incremental = (
+            internal_config.USE_INCREMENTAL_ALBUM_ASSETS and bulk_dto is not None
+        )
+        bulk_key = _bulk_key(bulk_dto) if incremental and bulk_dto else None
+        max_age_days = internal_config.INCREMENTAL_ALBUM_CACHE_MAX_AGE_DAYS
+        if incremental:
+            cache_data = cache_mgr.load(
+                album_id_str, max_age_hours=int(max_age_days * 24) + 1
+            )
+            reason = _incremental_decision(
+                cache_data, bulk_key or {}, max_age_days * 86400, time.time()
+            )
+        else:
+            cache_data = cache_mgr.load(album_id_str)
+            reason = REASON_DISABLED
         from immich_client.models.album_response_dto import AlbumResponseDto
 
         from immich_autotag.albums.album.album_dto_state import AlbumLoadSource
@@ -89,6 +161,8 @@ class AlbumCacheEntry:
         if isinstance(cache_data, dict) and _ASSET_IDS_CACHE_KEY in cache_data:
             cache_dict = dict(cache_data)
             raw_asset_ids = cache_dict.pop(_ASSET_IDS_CACHE_KEY)
+            cache_dict.pop(_BULK_KEY_CACHE_KEY, None)
+            cache_dict.pop(_CACHED_AT_CACHE_KEY, None)
             if not isinstance(raw_asset_ids, list):
                 raise RuntimeError(
                     f"Invalid cached asset ids for album_id={album_id}: "
@@ -100,9 +174,15 @@ class AlbumCacheEntry:
                 load_source=AlbumLoadSource.DETAIL,
                 asset_uuids={AssetUUID(a) for a in raw_asset_ids},
             )
+            if incremental:
+                if reason == REASON_CACHE_HIT:
+                    _count(REASON_CACHE_HIT)
+                    return dto
             # Use public is_stale method
-            if not dto.is_stale():
+            elif not dto.is_stale():
                 return dto
+        if incremental:
+            _count(reason)
 
         # API fetch logic: call proxy_get_album_info using the default Immich client
         from immich_autotag.api.immich_proxy.albums.get_album_info import (
@@ -130,6 +210,9 @@ class AlbumCacheEntry:
         asset_uuids = proxy_get_album_asset_uuids(album_id=album_id, client=client)
         cache_dict = album_dto.to_dict()
         cache_dict[_ASSET_IDS_CACHE_KEY] = sorted(str(a) for a in asset_uuids)
+        if bulk_key is not None:
+            cache_dict[_BULK_KEY_CACHE_KEY] = bulk_key
+            cache_dict[_CACHED_AT_CACHE_KEY] = time.time()
         cache_mgr.save(album_id_str, cache_dict)
         return AlbumDtoState.create(
             dto=album_dto,
@@ -156,7 +239,9 @@ class AlbumCacheEntry:
                 f"Redundant access to album cache for album_id={album_id}. "
                 f"This indicates a possible design issue in higher-level logic."
             )
-        new_dto: AlbumDtoState = self._from_cache_or_api(album_id=album_id)
+        new_dto: AlbumDtoState = self._from_cache_or_api(
+            album_id=album_id, bulk_dto=self._dto.get_dto()
+        )
         self._dto.update(
             dto=new_dto.get_dto(),
             load_source=new_dto.get_load_source(),
