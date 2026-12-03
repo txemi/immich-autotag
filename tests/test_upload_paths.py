@@ -31,7 +31,9 @@ class FakeServer:
 
     def upload(self, path: Path, sha1_hex: str):
         self.uploads.append(path)
-        return f"new-{path.name}", self.dup_on_upload
+        return core.UploadOutcome(
+            asset_id=f"new-{path.name}", duplicate=self.dup_on_upload
+        )
 
 
 def _make(tmp_path: Path, name: str, data: bytes) -> str:
@@ -122,7 +124,7 @@ def test_cli_dry_run_writes_report(tmp_path, capsys):
     srv = FakeServer()
     rc = main(
         ["--list", str(lst), "--report", str(report)],
-        server_calls=(srv.check, srv.upload),
+        server_calls=core.ServerCalls(check=srv.check, upload=srv.upload),
     )
     data = json.loads(report.read_text())
     assert rc == 1 and srv.uploads == []  # one file is missing
@@ -162,7 +164,7 @@ def _run_cli(tmp_path, lines, extra=()):
     srv = FakeServer()
     rc = main(
         ["--list", str(lst), "--report", str(tmp_path / "r.json"), *extra],
-        server_calls=(srv.check, srv.upload),
+        server_calls=core.ServerCalls(check=srv.check, upload=srv.upload),
     )
     return rc, srv
 
@@ -181,14 +183,17 @@ def test_exit_code_one_on_rejected(tmp_path, monkeypatch):
     srv.unsupported.add(hashlib.sha1(b"aaa").hexdigest())
     rc = main(
         ["--list", str(lst), "--report", str(tmp_path / "r.json")],
-        (srv.check, srv.upload),
+        core.ServerCalls(check=srv.check, upload=srv.upload),
     )
     assert rc == 1
 
 
 def test_unreadable_list_exits_2(tmp_path, capsys):
     srv = FakeServer()
-    rc = main(["--list", str(tmp_path / "nope.txt")], (srv.check, srv.upload))
+    rc = main(
+        ["--list", str(tmp_path / "nope.txt")],
+        core.ServerCalls(check=srv.check, upload=srv.upload),
+    )
     assert rc == 2
     assert "cannot read" in capsys.readouterr().out
 

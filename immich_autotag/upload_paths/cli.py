@@ -13,9 +13,9 @@ from typing import Optional
 
 from immich_autotag.dry_run.dry_run_mode import is_dry_run_active
 from immich_autotag.upload_paths.core import (
-    CheckFn,
     CheckHit,
-    UploadFn,
+    ServerCalls,
+    UploadOutcome,
     parse_path_list,
     report_dict,
     run_upload,
@@ -41,7 +41,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _build_server_calls() -> tuple[CheckFn, UploadFn]:
+def _build_server_calls() -> ServerCalls:
     from immich_autotag.api.logging_proxy.assets.upload_assets import (
         logging_check_bulk_upload,
         logging_upload_file,
@@ -59,20 +59,20 @@ def _build_server_calls() -> tuple[CheckFn, UploadFn]:
                 hits[r.item_id] = CheckHit(rejected_reason=r.rejected_reason)
         return hits
 
-    def upload(path: Path, sha1_hex: str) -> tuple[str, bool]:
+    def upload(path: Path, sha1_hex: str) -> UploadOutcome:
         result = logging_upload_file(
             client,
             path,
             sha1_hex=sha1_hex,
         )
-        return result.asset_id, result.duplicate
+        return UploadOutcome(asset_id=result.asset_id, duplicate=result.duplicate)
 
-    return check, upload
+    return ServerCalls(check=check, upload=upload)
 
 
 def main(
     argv: Optional[list[str]] = None,
-    server_calls: Optional[tuple[CheckFn, UploadFn]] = None,
+    server_calls: Optional[ServerCalls] = None,
 ) -> int:
     args = build_parser().parse_args(argv)
     if args.execute and is_dry_run_active():
@@ -86,8 +86,8 @@ def main(
     except (OSError, UnicodeDecodeError) as exc:
         print(f"[upload-paths] cannot read --list file: {exc.__class__.__name__}")
         return 2
-    check, upload = server_calls or _build_server_calls()
-    entries = run_upload(paths, check, upload, execute=args.execute)
+    calls = server_calls or _build_server_calls()
+    entries = run_upload(paths, calls.check, calls.upload, execute=args.execute)
     mode = "EXECUTE" if args.execute else "DRY-RUN (nothing uploaded)"
     print(f"[upload-paths] mode: {mode}")
     for e in entries:

@@ -33,8 +33,26 @@ class CheckHit:
 
 # check(checksums_by_id) -> {id: CheckHit}; ids the server would accept are absent
 CheckFn = Callable[[dict[str, str]], dict[str, CheckHit]]
-# upload(path, sha1_hex) -> (asset_id, duplicate)
-UploadFn = Callable[[Path, str], tuple[str, bool]]
+
+
+@dataclass(frozen=True)
+class UploadOutcome:
+    """What the server answered to one upload."""
+
+    asset_id: str
+    duplicate: bool
+
+
+# upload(path, sha1_hex) -> UploadOutcome
+UploadFn = Callable[[Path, str], UploadOutcome]
+
+
+@dataclass(frozen=True)
+class ServerCalls:
+    """The two server calls the upload needs (real ones, or fakes in tests)."""
+
+    check: CheckFn
+    upload: UploadFn
 
 
 @dataclass
@@ -122,7 +140,8 @@ def run_upload(
             if entry.action != ACTION_WOULD_UPLOAD:
                 continue
             try:
-                asset_id, duplicate = upload(Path(entry.path), entry.sha1 or "")
+                outcome = upload(Path(entry.path), entry.sha1 or "")
+                asset_id, duplicate = outcome.asset_id, outcome.duplicate
             except Exception as exc:
                 entry.action = ACTION_ERROR
                 entry.error = f"upload failed: {exc.__class__.__name__}"
