@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import datetime
+import threading
 from typing import TYPE_CHECKING
 from urllib.parse import ParseResult
 
@@ -60,18 +61,23 @@ REASON_TOO_OLD = "too_old"
 REASON_DISABLED = "incremental_off"
 
 _load_stats: dict[str, int] = {}
+# Album loading may run in threads (USE_THREADPOOL), so counter updates are locked.
+_load_stats_lock = threading.Lock()
 
 
 def reset_album_load_stats() -> None:
-    _load_stats.clear()
+    with _load_stats_lock:
+        _load_stats.clear()
 
 
 def get_album_load_stats() -> dict[str, int]:
-    return dict(_load_stats)
+    with _load_stats_lock:
+        return dict(_load_stats)
 
 
 def _count(reason: str) -> None:
-    _load_stats[reason] = _load_stats.get(reason, 0) + 1
+    with _load_stats_lock:
+        _load_stats[reason] = _load_stats.get(reason, 0) + 1
 
 
 def _bulk_key(dto: "AlbumResponseDto") -> dict[str, object]:
@@ -169,8 +175,14 @@ class AlbumCacheEntry:
                     f"{type(raw_asset_ids)}"
                 )
             cached_album_dto = AlbumResponseDto.from_dict(cache_dict)
+            # On an incremental hit only the asset ids come from the cache: the
+            # album metadata (name, description, users) stays the current bulk
+            # DTO, since a rename does not move updatedAt or assetCount.
+            use_bulk_meta = (
+                incremental and reason == REASON_CACHE_HIT and bulk_dto is not None
+            )
             dto = AlbumDtoState.create(
-                dto=cached_album_dto,
+                dto=bulk_dto if use_bulk_meta and bulk_dto else cached_album_dto,
                 load_source=AlbumLoadSource.DETAIL,
                 asset_uuids={AssetUUID(a) for a in raw_asset_ids},
             )

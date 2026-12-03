@@ -23,10 +23,10 @@ ALBUM_ID = str(uuid.uuid4())
 ASSETS = [str(uuid.uuid4()) for _ in range(3)]
 
 
-def _dto(updated=NOW, count=3) -> AlbumResponseDto:
+def _dto(updated=NOW, count=3, name="A") -> AlbumResponseDto:
     return AlbumResponseDto.from_dict(
         {
-            "albumName": "A",
+            "albumName": name,
             "albumThumbnailAssetId": None,
             "albumUsers": [],
             "assetCount": count,
@@ -92,8 +92,8 @@ def env(monkeypatch):
     monkeypatch.setattr(internal_config, "INCREMENTAL_ALBUM_CACHE_MAX_AGE_DAYS", 7)
     ace.reset_album_load_stats()
 
-    def run(cache_data, bulk):
-        mgr = FakeMgr(cache_data)
+    def run(cache_data, bulk, serve=True):
+        mgr = FakeMgr(cache_data if serve else None)
         monkeypatch.setattr(
             api_disk_cache.ApiCacheManager, "create", staticmethod(lambda **kw: mgr)
         )
@@ -154,3 +154,88 @@ def test_mode_off_reloads_even_with_matching_key(env, monkeypatch):
     run(data, bulk)
     assert calls == {"info": 1, "assets": 1}
     assert ace.get_album_load_stats() == {}
+
+
+def test_hit_keeps_bulk_metadata_and_takes_only_cached_ids(env):
+    run, calls = env
+    bulk = _dto(name="New name")
+    data = _cached(bulk)
+    data["albumName"] = "Old name"
+    state, _ = run(data, bulk)
+    assert calls == {"info": 0, "assets": 0}
+    assert state.get_album_name() == "New name"
+    assert state.get_asset_uuids() == {AssetUUID(a) for a in ASSETS}
+
+
+def test_mode_off_with_valid_entry_still_reloads(env, monkeypatch):
+    run, calls = env
+    monkeypatch.setattr(internal_config, "USE_INCREMENTAL_ALBUM_ASSETS", False)
+    monkeypatch.setattr(internal_config, "USE_CACHE_ALBUMS", False)
+    bulk = _dto()
+    # Like the real ApiCacheManager, the fake serves nothing when both album
+    # cache flags are off (ids present, key equal, fresh: still no hit).
+    run(_cached(bulk), bulk, serve=False)
+    assert calls == {"info": 1, "assets": 1}
+    assert ace.get_album_load_stats() == {}
+
+
+class _FakeRunManager:
+    def __init__(self, current, previous):
+        self.current_dir, self.previous = current, previous
+        self.max_age_hours = None
+
+    def get_run_output_dir(self):
+        return self.current_dir
+
+    def find_recent_run_dirs(self, max_age_hours=3, exclude_current=True):
+        self.max_age_hours = max_age_hours
+        return [self.previous]
+
+
+def test_load_copies_forward_from_previous_run_keeping_cached_at(
+    tmp_path, monkeypatch
+):
+    from immich_autotag.run_output.execution import RunExecution
+    from immich_autotag.run_output.manager import RunOutputManager
+    from immich_autotag.utils.api_disk_cache import ApiCacheKey, ApiCacheManager
+
+    prev, cur = RunExecution(tmp_path / "prev"), RunExecution(tmp_path / "cur")
+    (tmp_path / "prev").mkdir()
+    (tmp_path / "cur").mkdir()
+    fake = _FakeRunManager(cur, prev)
+    monkeypatch.setattr(RunOutputManager, "current", staticmethod(lambda: fake))
+    monkeypatch.setattr(internal_config, "USE_INCREMENTAL_ALBUM_ASSETS", True)
+    entry = _cached(_dto())
+    entry[ace._CACHED_AT_CACHE_KEY] = 1234.5
+    # Written through the manager into the "previous run" dir.
+    fake.current_dir = prev
+    mgr = ApiCacheManager.create(cache_type=ApiCacheKey.ALBUMS)
+    mgr.save(ALBUM_ID, entry)
+    fake.current_dir = cur
+
+    loaded = mgr.load(ALBUM_ID, max_age_hours=200)
+    assert loaded is not None and loaded[ace._CACHED_AT_CACHE_KEY] == 1234.5
+    assert fake.max_age_hours == 200
+    # Copied into the current run dir with the original timestamp.
+    copied = cur.get_api_cache_dir("albums") / f"{ALBUM_ID}.json"
+    assert copied.exists() and "1234.5" in copied.read_text()
+
+
+def test_incremental_passes_max_age_hours_to_run_dir_lookup(env, monkeypatch):
+    run, _ = env
+    seen = {}
+
+    class Spy(FakeMgr):
+        def load(self, key, max_age_hours=3):
+            seen["h"] = max_age_hours
+            return None
+
+    from immich_autotag.utils import api_disk_cache
+
+    monkeypatch.setattr(
+        api_disk_cache.ApiCacheManager, "create", staticmethod(lambda **kw: Spy(None))
+    )
+    ace.AlbumCacheEntry._from_cache_or_api(
+        album_id=AlbumUUID(ALBUM_ID), bulk_dto=_dto()
+    )
+    assert seen["h"] == 7 * 24 + 1
