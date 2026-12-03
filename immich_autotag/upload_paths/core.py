@@ -13,7 +13,6 @@ from typing import Optional
 
 CHUNK_SIZE = 1024 * 1024
 BATCH_SIZE = 200
-DEVICE_ID = "immich-autotag-upload"
 
 ACTION_WOULD_UPLOAD = "would-upload"
 ACTION_UPLOADED = "uploaded"

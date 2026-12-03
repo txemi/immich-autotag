@@ -67,11 +67,12 @@ def proxy_check_bulk_upload(
 def proxy_upload_file(
     client: ImmichClient,
     path: Path,
-    device_asset_id: str,
-    device_id: str,
     sha1_hex: str,
 ) -> UploadResult:
-    """Uploads one file (a write). Timestamps come from the file mtime."""
+    """Uploads one file (a write). Timestamps come from the file mtime.
+
+    No deviceAssetId/deviceId: this API version's AssetMediaCreateDto has no such
+    fields."""
     mtime = datetime.datetime.fromtimestamp(
         path.stat().st_mtime, tz=datetime.timezone.utc
     )
@@ -82,8 +83,6 @@ def proxy_upload_file(
             filename=path.name,
             asset_data=File(payload=handle, file_name=path.name),
         )
-        body["deviceAssetId"] = device_asset_id
-        body["deviceId"] = device_id
         response = _upload_asset.sync(
             client=client, body=body, x_immich_checksum=sha1_hex
         )

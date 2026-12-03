@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Optional
 
 from immich_autotag.upload_paths.core import (
-    DEVICE_ID,
     CheckFn,
     UploadFn,
     parse_path_list,
@@ -59,8 +58,6 @@ def _build_server_calls() -> tuple[CheckFn, UploadFn]:
         result = logging_upload_file(
             client,
             path,
-            device_asset_id=f"{path.name}-{sha1_hex[:12]}",
-            device_id=DEVICE_ID,
             sha1_hex=sha1_hex,
         )
         return result.asset_id, result.duplicate
