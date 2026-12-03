@@ -15,6 +15,7 @@ from immich_client.models.asset_bulk_upload_check_dto import AssetBulkUploadChec
 from immich_client.models.asset_bulk_upload_check_item import AssetBulkUploadCheckItem
 from immich_client.models.asset_media_create_dto import AssetMediaCreateDto
 from immich_client.models.asset_media_status import AssetMediaStatus
+from immich_client.models.asset_reject_reason import AssetRejectReason
 from immich_client.models.asset_upload_action import AssetUploadAction
 from immich_client.types import UNSET, File
 
@@ -26,8 +27,9 @@ class BulkCheckResult:
     """Answer of the server for one checked item."""
 
     item_id: str
-    already_exists: bool  # the server rejected it (duplicate)
+    already_exists: bool  # rejected as a duplicate
     existing_asset_id: str | None
+    rejected_reason: str | None = None  # rejected for any other reason
 
 
 @dataclass(frozen=True)
@@ -54,11 +56,17 @@ def proxy_check_bulk_upload(
     results = []
     for r in response.results:
         existing = None if r.asset_id is UNSET else str(r.asset_id)
+        rejected = r.action == AssetUploadAction.REJECT
+        duplicate = rejected and r.reason == AssetRejectReason.DUPLICATE
+        other = None
+        if rejected and not duplicate:
+            other = "unknown" if r.reason is UNSET else str(r.reason.value)
         results.append(
             BulkCheckResult(
                 item_id=r.id,
-                already_exists=r.action == AssetUploadAction.REJECT,
+                already_exists=duplicate,
                 existing_asset_id=existing,
+                rejected_reason=other,
             )
         )
     return results

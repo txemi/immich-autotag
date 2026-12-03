@@ -306,4 +306,8 @@ a per-file plan (`would-upload`, `skip-duplicate`, `missing`, `error`) and the t
 (total, uploaded, skipped_duplicate, missing, errors). A JSON report with one entry per
 path (path, sha1, action, asset_id, error) is written to `--report`
 (default `./upload_paths_report.json`). Each file gets one attempt; a duplicate reported
-by the server on upload counts as skipped.
+by the server on upload counts as skipped. A server rejection for another reason
+(e.g. unsupported format) is `rejected` and is never uploaded; a file whose SHA1 repeats
+an earlier line is `skip-duplicate-in-list`. Exit code: 0, or 1 if any file is an error,
+missing or rejected; 2 if the list cannot be read or `--execute` is given while the
+repo dry-run mode is active.

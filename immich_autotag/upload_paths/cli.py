@@ -11,8 +11,10 @@ import json
 from pathlib import Path
 from typing import Optional
 
+from immich_autotag.dry_run.dry_run_mode import is_dry_run_active
 from immich_autotag.upload_paths.core import (
     CheckFn,
+    CheckHit,
     UploadFn,
     parse_path_list,
     report_dict,
@@ -48,11 +50,14 @@ def _build_server_calls() -> tuple[CheckFn, UploadFn]:
 
     client = ImmichClientWrapper.get_default_instance().get_client()
 
-    def check(checksums_by_id: dict[str, str]) -> dict[str, Optional[str]]:
-        results = logging_check_bulk_upload(client, checksums_by_id)
-        return {
-            r.item_id: r.existing_asset_id or "" for r in results if r.already_exists
-        }
+    def check(checksums_by_id: dict[str, str]) -> dict[str, CheckHit]:
+        hits: dict[str, CheckHit] = {}
+        for r in logging_check_bulk_upload(client, checksums_by_id):
+            if r.already_exists:
+                hits[r.item_id] = CheckHit(asset_id=r.existing_asset_id)
+            elif r.rejected_reason:
+                hits[r.item_id] = CheckHit(rejected_reason=r.rejected_reason)
+        return hits
 
     def upload(path: Path, sha1_hex: str) -> tuple[str, bool]:
         result = logging_upload_file(
@@ -70,7 +75,17 @@ def main(
     server_calls: Optional[tuple[CheckFn, UploadFn]] = None,
 ) -> int:
     args = build_parser().parse_args(argv)
-    paths = parse_path_list(Path(args.list).read_text(encoding="utf-8"))
+    if args.execute and is_dry_run_active():
+        print(
+            "[upload-paths] refusing --execute: the repo dry-run mode is active "
+            "(IMMICH_AUTOTAG_DRY_RUN) and would fake the uploads."
+        )
+        return 2
+    try:
+        paths = parse_path_list(Path(args.list).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError) as exc:
+        print(f"[upload-paths] cannot read --list file: {exc.__class__.__name__}")
+        return 2
     check, upload = server_calls or _build_server_calls()
     entries = run_upload(paths, check, upload, execute=args.execute)
     mode = "EXECUTE" if args.execute else "DRY-RUN (nothing uploaded)"
@@ -85,4 +100,5 @@ def main(
         json.dumps(report_dict(entries, args.execute), indent=2), encoding="utf-8"
     )
     print(f"[upload-paths] report: {report_path}")
-    return 1 if totals["errors"] else 0
+    bad = totals["errors"] + totals["missing"] + totals["rejected"]
+    return 1 if bad else 0

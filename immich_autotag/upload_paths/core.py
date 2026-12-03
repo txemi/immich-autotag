@@ -19,9 +19,20 @@ ACTION_UPLOADED = "uploaded"
 ACTION_SKIP_DUPLICATE = "skip-duplicate"
 ACTION_MISSING = "missing"
 ACTION_ERROR = "error"
+ACTION_REJECTED = "rejected"
+ACTION_SKIP_IN_LIST = "skip-duplicate-in-list"
 
-# check(checksums_by_id) -> {id: existing_asset_id or "" when exists, absent if new}
-CheckFn = Callable[[dict[str, str]], dict[str, Optional[str]]]
+
+@dataclass(frozen=True)
+class CheckHit:
+    """Server verdict for a checksum it will not take: a duplicate or a rejection."""
+
+    asset_id: Optional[str] = None
+    rejected_reason: Optional[str] = None  # None means plain duplicate
+
+
+# check(checksums_by_id) -> {id: CheckHit}; ids the server would accept are absent
+CheckFn = Callable[[dict[str, str]], dict[str, CheckHit]]
 # upload(path, sha1_hex) -> (asset_id, duplicate)
 UploadFn = Callable[[Path, str], tuple[str, bool]]
 
@@ -67,6 +78,7 @@ def run_upload(
 ) -> list[FileEntry]:
     entries = [FileEntry(path=p) for p in paths]
     hashed: list[FileEntry] = []
+    seen: set[str] = set()
     for entry in entries:
         path = Path(entry.path)
         if not path.is_file():
@@ -75,27 +87,35 @@ def run_upload(
             continue
         try:
             entry.sha1 = sha1_of_file(path)
-            hashed.append(entry)
         except OSError as exc:
             entry.action = ACTION_ERROR
             entry.error = f"unreadable: {exc.__class__.__name__}"
+            continue
+        if entry.sha1 in seen:
+            entry.action = ACTION_SKIP_IN_LIST
+            continue
+        seen.add(entry.sha1)
+        hashed.append(entry)
 
     for batch in _batches(hashed, batch_size):
-        ids = {str(i): e.sha1 for i, e in enumerate(batch)}
         by_index = {str(i): e for i, e in enumerate(batch)}
         try:
-            found = check({k: v for k, v in ids.items() if v})
+            found = check({k: e.sha1 or "" for k, e in by_index.items()})
         except Exception as exc:  # one attempt: the batch is counted as errors
             for e in batch:
                 e.action = ACTION_ERROR
                 e.error = f"bulk check failed: {exc.__class__.__name__}"
             continue
         for key, entry in by_index.items():
-            if key in found:
-                entry.action = ACTION_SKIP_DUPLICATE
-                entry.asset_id = found[key] or None
-            else:
+            hit = found.get(key)
+            if hit is None:
                 entry.action = ACTION_WOULD_UPLOAD
+            elif hit.rejected_reason:
+                entry.action = ACTION_REJECTED
+                entry.error = f"rejected by server: {hit.rejected_reason}"
+            else:
+                entry.action = ACTION_SKIP_DUPLICATE
+                entry.asset_id = hit.asset_id
 
     if execute:
         for entry in hashed:
@@ -120,6 +140,8 @@ def summarize(entries: list[FileEntry]) -> dict[str, int]:
         "would_upload": count(ACTION_WOULD_UPLOAD),
         "skipped_duplicate": count(ACTION_SKIP_DUPLICATE),
         "missing": count(ACTION_MISSING),
+        "skipped_duplicate_in_list": count(ACTION_SKIP_IN_LIST),
+        "rejected": count(ACTION_REJECTED),
         "errors": count(ACTION_ERROR),
     }
 
