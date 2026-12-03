@@ -39,7 +39,10 @@ class ApiCacheManager:
         if self._cache_type.value == ApiCacheKey.ASSETS.value:
             self._use_cache = internal_config.USE_CACHE_ASSETS
         elif self._cache_type.value == ApiCacheKey.ALBUMS.value:
-            self._use_cache = internal_config.USE_CACHE_ALBUMS
+            self._use_cache = (
+                internal_config.USE_CACHE_ALBUMS
+                or internal_config.USE_INCREMENTAL_ALBUM_ASSETS
+            )
         elif self._cache_type.value == ApiCacheKey.ALBUM_PAGES.value:
             self._use_cache = internal_config.USE_CACHE_ALBUM_PAGES
         elif self._cache_type.value == ApiCacheKey.USERS.value:
@@ -95,7 +98,11 @@ class ApiCacheManager:
                 pass
             return None
 
-    def load(self, key: str) -> Optional[dict[str, object] | list[dict[str, object]]]:
+    def load(
+        self, key: str, max_age_hours: int = 3
+    ) -> Optional[dict[str, object] | list[dict[str, object]]]:
+        """Loads `key` from this run or from previous runs younger than
+        `max_age_hours` (default 3 h, as before)."""
         if not self._use_cache:
             return None
 
@@ -108,7 +115,7 @@ class ApiCacheManager:
 
         # Try previous run caches
         for run_execution in RunOutputManager.current().find_recent_run_dirs(
-            exclude_current=True
+            max_age_hours=max_age_hours, exclude_current=True
         ):
             prev_cache_dir = run_execution.get_api_cache_dir(self._cache_type.value)
             prev_path = prev_cache_dir / f"{key}.json"

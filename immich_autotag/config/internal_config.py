@@ -9,6 +9,18 @@ USE_CACHE_ALBUMS = USE_CACHE_ASSETS
 USE_CACHE_ALBUM_PAGES = USE_CACHE_ASSETS
 USE_CACHE_USERS = USE_CACHE_ASSETS
 
+# Incremental album membership (own switch, independent of USE_CACHE_ALBUMS).
+# USE_CACHE_ALBUMS is a developer/debug flag whose only validity rule is age and
+# which is tied to the other USE_CACHE_* flags; incremental mode needs a
+# stronger rule (the (updatedAt, assetCount) key of the bulk GET /albums DTO),
+# so it has its own flag. When True, the album disk cache is enabled and an
+# album's asset ids saved by a previous run are reused if its key is unchanged.
+USE_INCREMENTAL_ALBUM_ASSETS = True
+# Safety valve: cached album membership older than this is ignored (full
+# refresh). Covers the one undetected change: an asset removed and another
+# restored from trash in the same album between runs (same updatedAt and count).
+INCREMENTAL_ALBUM_CACHE_MAX_AGE_DAYS = 7
+
 
 # ==================== MULTITHREADING / CONCURRENCY ====================
 # Control whether to use ThreadPoolExecutor for asset processing, regardless of MAX_WORKERS value.
