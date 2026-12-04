@@ -91,7 +91,8 @@ SCAN_ROOT="${1:-.}"
 # and this repo could not accept a single push, not even a branch DELETION. Excluding it: 0.
 #
 # ⚠️ A permanently-red wall is worse than no wall: it teaches people to reach for `--no-verify`,
-# and then it stops catching the thing it exists for. txnet1 already carries this exclude.
+# and then it stops catching the thing it exists for. Other repositories of this account carry
+# the same exclude.
 # The list itself is `excludes` in darnlink-gate.json (today: logs_local, worktrees).
 CFG_EXCLUDES="$(cfg excludes)" # a command substitution, so `set -e` stops here if it fails
 DARNLINK_EXCLUDES=()
