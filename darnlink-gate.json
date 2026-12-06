@@ -1,8 +1,8 @@
 {
-  "ref": "git+https://github.com/txemi/darnlink@1d19e473e7924303f029eb90917ae5bc93ddb099",
-  "ref_tag": "v0.33.1",
-  "recipe_sha256": "cee7969d6d2ab6771aff2a9e664b033965258ee82bc5ee180ee1f3992b252f5f",
-  "ref_comment": "v0.33.1 (published tag, commit 1d19e47; ships vars/darnlinkGate.groovy and has no symlinks, which Jenkins rejects in a library: darnlink#40) \u2014 pinned by SHA: uvx resolves a tag over the network on every call. RULE: only the SHA of a published TAG is pinned, never a loose commit",
+  "ref": "git+https://github.com/txemi/darnlink@a7a007c1f3386784ff2073fa86957429180fbd81",
+  "ref_tag": "v0.40.0",
+  "recipe_sha256": "d44983fd0801c3ca88c844aaf12cad622f38ff678bfb4106ca12b305b4340c5a",
+  "ref_comment": "v0.40.0 (published tag, commit a7a007c; ships vars/darnlinkGate.groovy and has no symlinks, which Jenkins rejects in a library: darnlink#40) \u2014 pinned by SHA: uvx resolves a tag over the network on every call. RULE: only the SHA of a published TAG is pinned, never a loose commit",
   "excludes": [
     "logs_local",
     "worktrees"
