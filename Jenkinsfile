@@ -1,5 +1,4 @@
 // ==================== CONFIG FLAGS ====================
-def ENABLE_JENKINS_TAGGING = true // Set to true to enable GitHub tagging
 // Auto-chain: on success the build re-triggers itself, so the batch keeps walking the library
 // without anyone pressing a button. It belongs ONLY to the operational branch: on any other
 // branch it would spin a second infinite loop competing for the SAME single agent
@@ -8,7 +7,7 @@ def ENABLE_JENKINS_TAGGING = true // Set to true to enable GitHub tagging
 // ONE literal for "the operational branch". Two copies of this string would drift, and
 // the drift is not benign: if only one is updated on a rename, the chain keeps
 // re-triggering while the application never runs -- an endless run of 7-minute GREEN
-// builds that process nothing and push a git tag per cycle. A different branch name for
+// builds that process nothing. A different branch name for
 // this same role is still referenced by an enabled scheduler entry, so the rename is not
 // hypothetical.
 def OPS_BRANCH = 'ops/batch-processing'
@@ -17,26 +16,6 @@ def ENABLE_AUTO_CHAIN = (env.BRANCH_NAME == OPS_BRANCH)
                                   // without external dispatch). Failure stops the chain
                                   // by design — re-enable manually after investigating.
 
-// Helper for tagging (debe estar fuera del pipeline)
-def tagBuild(String type) {
-    def tagName = "jenkins-${type}-${env.BUILD_NUMBER ?: 'manual'}-${env.GIT_COMMIT ?: 'manual'}"
-    echo "🏷️ Creando tag GitHub (${type}): ${tagName}"
-    try {
-        sh "git config user.name 'jenkins'"
-        sh "git config user.email 'jenkins@localhost'"
-        sh "git tag ${tagName}"
-        withCredentials([usernamePassword(
-            credentialsId: 'app_github_para_ubuntu20jenkins.ad3.lab',
-            usernameVariable: 'GH_USER',
-            passwordVariable: 'GH_TOKEN'
-        )]) {
-            sh "git remote set-url origin https://\${GH_USER}:\${GH_TOKEN}@github.com/txemi/immich-autotag.git"
-            sh "git push origin ${tagName}"
-        }
-    } catch (e) {
-        echo "⚠️ GitHub tagging failed (non-fatal): ${e.message}"
-    }
-}
 pipeline {
     options {
         // Keep last 30 builds or 30 days, whichever is smaller. The previous
@@ -435,11 +414,6 @@ pipeline {
                 // buildDiscarder and historical builds accumulate forever, filling
                 // the master disk (we hit 99% in May 2026). If a specific build
                 // needs to be retained, mark it manually from the UI instead.
-                if (ENABLE_JENKINS_TAGGING) {
-                    tagBuild('success')
-                } else {
-                    echo "[INFO] Jenkins tagging and push is disabled by ENABLE_JENKINS_TAGGING flag."
-                }
                 if (ENABLE_AUTO_CHAIN) {
                     echo "🔁 Auto-chain enabled: triggering next build on this branch"
                     build job: env.JOB_NAME, wait: false, propagate: false
@@ -450,23 +424,9 @@ pipeline {
         }
         failure {
             echo "❌ Pipeline FAILED - Check logs above"
-            script {
-                if (ENABLE_JENKINS_TAGGING) {
-                    tagBuild('fail')
-                } else {
-                    echo "[INFO] Jenkins tagging and push is disabled by ENABLE_JENKINS_TAGGING flag."
-                }
-            }
         }
         aborted {
             echo "⚠️ Pipeline ABORTED - Build was cancelled"
-            script {
-                if (ENABLE_JENKINS_TAGGING) {
-                    tagBuild('abort')
-                } else {
-                    echo "[INFO] Jenkins tagging and push is disabled by ENABLE_JENKINS_TAGGING flag."
-                }
-            }
         }
     }
         }
