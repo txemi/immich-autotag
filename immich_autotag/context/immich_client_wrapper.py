@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import httpx
+
+from immich_autotag.config.internal_config import IMMICH_HTTP_TIMEOUT_SECONDS
 from immich_autotag.config.manager import ConfigManager
 from immich_autotag.types.client_types import ImmichClient
 
@@ -44,6 +47,7 @@ class ImmichClientWrapper:
             prefix="",
             auth_header_name="x-api-key",
             raise_on_unexpected_status=True,
+            timeout=httpx.Timeout(IMMICH_HTTP_TIMEOUT_SECONDS),
             httpx_args=httpx_args,
         )
 

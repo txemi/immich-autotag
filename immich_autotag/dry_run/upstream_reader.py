@@ -51,6 +51,8 @@ class UpstreamReader:
             "GET",
             template.url.copy_with(raw_path=raw_path.encode("utf-8")),
             headers=headers,
+            # The client's timeout travels here; without it this GET waits forever.
+            extensions=dict(template.extensions),
         )
         self._on_read()
         response = self._inner.handle_request(request)

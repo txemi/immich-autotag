@@ -18,6 +18,7 @@ authentication parameters:
         prefix="",  # Immich uses x-api-key (no "Bearer" prefix)
         auth_header_name="x-api-key",  # Immich header name
         raise_on_unexpected_status=True,
+        timeout=httpx.Timeout(IMMICH_HTTP_TIMEOUT_SECONDS),  # never wait forever
     )
 
 ARCHITECTURE NOTE:
