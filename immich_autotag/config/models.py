@@ -1,7 +1,8 @@
+import re
 from enum import Enum
 from typing import List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 """
 models.py
@@ -424,3 +425,31 @@ class UserConfig(BaseModel):
     create_album_from_date_if_missing: bool = Field(
         default=False, description="Create album from date if missing."
     )
+    album_from_date_excluded_paths: List[str] = Field(
+        default_factory=list,
+        description=(
+            "Regex patterns (case-insensitive) searched in the asset's original path. "
+            "Assets whose path matches any of them never get a daily album from "
+            "create_album_from_date_if_missing. Everything else still applies to them."
+        ),
+    )
+
+    @field_validator("album_from_date_excluded_paths")
+    @classmethod
+    def _check_album_from_date_excluded_paths(cls, value: List[str]) -> List[str]:
+        """Reject broken patterns, and empty ones: an empty regex matches every path."""
+        for pattern in value:
+            if not pattern.strip():
+                raise ValueError("empty pattern: it would exclude every asset")
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                raise ValueError(f"invalid regex {pattern!r}: {exc}") from exc
+        return value
+
+    def is_album_from_date_excluded(self, original_path: str) -> bool:
+        """True if assets under this path must not get a daily album by date."""
+        return any(
+            re.search(pattern, original_path, re.IGNORECASE)
+            for pattern in self.album_from_date_excluded_paths
+        )

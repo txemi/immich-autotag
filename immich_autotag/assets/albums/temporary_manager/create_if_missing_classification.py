@@ -31,6 +31,7 @@ def create_album_if_missing_classification(
 
     Conditions:
     - Feature flag `create_album_from_date_if_missing` must be enabled
+    - Asset path must not match any of `album_from_date_excluded_paths`
     - Asset must not have exclusion tags (ignore, meme, etc.)
     - Date must be extractable from asset
 
@@ -61,6 +62,16 @@ def create_album_if_missing_classification(
         raise RuntimeError(
             "create_album_if_missing_classification called for an already-classified asset; this should not happen."
         )
+
+    # Paths the user keeps out of the daily albums (e.g. chat media dumps)
+    original_path = asset_wrapper.get_original_path().as_posix()
+    if config.is_album_from_date_excluded(original_path):
+        log(
+            f"[ALBUM CREATION] '{asset_wrapper.get_original_file_name()}' is under an "
+            "album_from_date_excluded_paths path, skipping auto-album creation.",
+            level=LogLevel.DEBUG,
+        )
+        return None
 
     # Extract date
     album_date = _extract_album_date(asset_wrapper)

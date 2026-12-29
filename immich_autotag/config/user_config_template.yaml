@@ -184,3 +184,6 @@ album_permissions:
     access: view
   log_unmatched: false
 create_album_from_date_if_missing: true
+# Regex patterns searched in the asset's original path: matching assets never get
+# that daily album (e.g. a library with chat media). Empty: no path is excluded.
+album_from_date_excluded_paths: []
