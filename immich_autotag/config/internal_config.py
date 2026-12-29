@@ -22,6 +22,13 @@ USE_INCREMENTAL_ALBUM_ASSETS = True
 INCREMENTAL_ALBUM_CACHE_MAX_AGE_DAYS = 7
 
 
+# ==================== NETWORK ====================
+# Maximum wait of each network operation (connect, read, write, pool) of every
+# request to Immich. It is not a limit on the whole request: a big transfer that
+# keeps moving is not cut. Without it the generated client passes timeout=None
+# to httpx, which waits forever.
+IMMICH_HTTP_TIMEOUT_SECONDS = 600.0
+
 # ==================== MULTITHREADING / CONCURRENCY ====================
 # Control whether to use ThreadPoolExecutor for asset processing, regardless of MAX_WORKERS value.
 # If False, always use direct loop (sequential). If True, use thread pool even for MAX_WORKERS=1.

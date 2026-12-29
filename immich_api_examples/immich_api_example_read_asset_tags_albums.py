@@ -1,6 +1,7 @@
 
 from typing import List
 
+import httpx
 from immich_client import Client
 from immich_client.api.albums import get_all_albums
 from immich_client.api.assets import get_asset_info
@@ -9,6 +10,7 @@ from typeguard import typechecked
 
 
 # Import configuration from the centralized module
+from immich_autotag.config.internal_config import IMMICH_HTTP_TIMEOUT_SECONDS
 from immich_autotag.config.manager import ConfigManager
 manager = ConfigManager.get_instance()
 if not manager or not manager.config or not manager.config.server:
@@ -39,7 +41,7 @@ def get_tags_for_asset(asset_id: str, client: Client) -> List[str]:
 
 @typechecked
 def main() -> None:
-    client = Client(base_url=IMMICH_BASE_URL, headers={"x-api-key": API_KEY}, raise_on_unexpected_status=True)
+    client = Client(base_url=IMMICH_BASE_URL, headers={"x-api-key": API_KEY}, raise_on_unexpected_status=True, timeout=httpx.Timeout(IMMICH_HTTP_TIMEOUT_SECONDS))
     print(f"Searching albums and tags for photo {PHOTO_ID}\n")
     albums = get_albums_for_asset(PHOTO_ID, client)
     tags = get_tags_for_asset(PHOTO_ID, client)
