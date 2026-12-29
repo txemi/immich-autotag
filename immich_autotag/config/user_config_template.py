@@ -366,6 +366,9 @@ user_config = UserConfig(
     # Create a generic daily album (e.g. "2024-07-15") for assets that are not
     # yet assigned to any album. You can rename or reorganise these later.
     create_album_from_date_if_missing=True,
+    # Regex patterns searched in the asset's original path: matching assets never get
+    # that daily album (e.g. a library with chat media). Empty: no path is excluded.
+    album_from_date_excluded_paths=[],
     # -------------------------------------------------------------------------
     # ALBUM PERMISSIONS: Automatically share albums with user groups.
     #

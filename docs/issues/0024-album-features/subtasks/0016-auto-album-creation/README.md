@@ -15,6 +15,8 @@ Currently, assets that cannot be assigned to any classification album (according
 
 The feature is controlled by the config flag `create_album_from_date_if_missing` (disabled by default for safety).
 
+Paths matching any regex in `album_from_date_excluded_paths` (empty by default) never get that daily album; tags and classification rules still apply to them.
+
 ## Problem Statement
 When an asset does not match any classification album pattern:
 - It remains in the main "Recents" view without clear organization
