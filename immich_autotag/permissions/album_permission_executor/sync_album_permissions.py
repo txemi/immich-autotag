@@ -26,6 +26,15 @@ if True:
 
 import attrs
 
+# Albums named like this are provisional, waiting for a person to review them: the rules
+# never give anyone access to them, whatever keywords the rest of the name carries. It
+# is deliberately not a setting, so that no configuration mistake can switch it off.
+NEVER_SHARE_NAME_PREFIXES: tuple[str, ...] = ("claude-",)
+
+
+def is_never_shared(album_name: str) -> bool:
+    return album_name.strip().casefold().startswith(NEVER_SHARE_NAME_PREFIXES)
+
 
 @attrs.define(auto_attribs=True, frozen=True, slots=True)
 class MemberDiff:
@@ -213,6 +222,28 @@ def sync_album_permissions(
         current_role_map=current_role_map,
         target_role=resolved_policy.access_level,
     )
+    if is_never_shared(album_name):
+        # Only what takes access away goes through: removals, and role changes when
+        # the rules ask for the lowest role.
+        keeps_roles = resolved_policy.access_level == AlbumUserRole.VIEWER
+        role_changes = (
+            member_diff.members_to_update_role
+            if keeps_roles
+            else UserResponseWrapperList([])
+        )
+        if member_diff.members_to_add or (
+            member_diff.members_to_update_role and not keeps_roles
+        ):
+            log(
+                f"[ALBUM_PERMISSIONS] Not sharing {album_name}: its name starts with "
+                f"one of {NEVER_SHARE_NAME_PREFIXES}",
+                level=LogLevel.FOCUS,
+            )
+        member_diff = attrs.evolve(
+            member_diff,
+            members_to_add=UserResponseWrapperList([]),
+            members_to_update_role=role_changes,
+        )
     _apply_member_changes(
         album_wrapper,
         member_diff.members_to_add,
