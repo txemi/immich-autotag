@@ -379,6 +379,10 @@ user_config = UserConfig(
     # everyone in the "family" group. If a user is removed from the group,
     # they also lose access to those albums on the next run.
     #
+    # Albums whose name starts with "claude-" are provisional, waiting for a person
+    # to review them: the rules never add anyone to them nor raise anyone's role.
+    # Access already given stays unless a rule removes it.
+    #
     # Steps:
     #   1. Replace the example email addresses with real Immich user emails.
     #   2. Add or remove groups and keywords to match your sharing needs.
